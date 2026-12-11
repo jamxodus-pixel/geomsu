@@ -1,6 +1,6 @@
 // 한 번 열어 두면 신호가 없어도 화면이 뜨게 함. 신호가 있으면 새 버전을 먼저 받음.
 var CACHE = 'geomsu-v1';
-var FILES = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-512.png'];
+var FILES = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-512.png', './vendor/barcode-detector.js', './vendor/zxing_reader.wasm'];
 
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(FILES); }).then(function () { return self.skipWaiting(); }));
