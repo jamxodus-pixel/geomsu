@@ -1,0 +1,8 @@
+# 화면 파일만 올림. 집계표 사진·목록 같은 매장 자료는 올리지 않음.
+*
+!.gitignore
+!index.html
+!sw.js
+!manifest.webmanifest
+!icon-180.png
+!icon-512.png

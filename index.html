@@ -1,0 +1,686 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>입고 검수</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="검수">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1a1d23" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+  :root {
+    --bg: #f4f5f7; --card: #fff; --ink: #16181d; --sub: #6b7280; --line: #e2e5ea;
+    --accent: #1f6feb; --accent-ink: #fff; --minus: #d1242f; --plus: #9a6700; --ok: #1a7f37;
+    --key: #fff; --key-alt: #e8ebf0;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #101216; --card: #1a1d23; --ink: #eceef2; --sub: #9aa3b2; --line: #2b3039;
+      --accent: #4c8dff; --accent-ink: #0b0d11; --minus: #ff7b72; --plus: #e3b341; --ok: #56d364;
+      --key: #252a33; --key-alt: #1a1d23;
+    }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+    background: var(--bg); color: var(--ink);
+    display: flex; flex-direction: column; height: 100dvh;
+    touch-action: manipulation; -webkit-text-size-adjust: 100%;
+  }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  header { flex: none; background: var(--card); border-bottom: 1px solid var(--line); padding-top: env(safe-area-inset-top); }
+  .tabs { display: flex; }
+  .tabs button {
+    flex: 1; padding: 14px 0; border: 0; background: none; font-size: 16px; font-weight: 600;
+    color: var(--sub); border-bottom: 3px solid transparent;
+  }
+  .tabs button.on { color: var(--accent); border-bottom-color: var(--accent); }
+  .bar { display: flex; align-items: center; gap: 10px; padding: 6px 14px 8px; font-size: 13px; color: var(--sub); }
+  .bar .track { flex: 1; height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
+  .bar .fill { height: 100%; background: var(--accent); width: 0; }
+  .find { display: none; gap: 8px; padding: 0 10px 8px; }
+  .find.on { display: flex; }
+  .find input { flex: 1; min-width: 0; font-size: 16px; padding: 9px 12px; border-radius: 10px; -webkit-appearance: none; appearance: none; }
+  .find button { flex: none; border: 1px solid var(--line); background: var(--card); border-radius: 10px; padding: 0 12px; font-size: 14px; font-weight: 600; color: var(--sub); }
+  .find button.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  .boxes { display: none; gap: 6px; padding: 0 10px 8px; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+  .boxes::-webkit-scrollbar { display: none; }
+  .boxes.on { display: flex; }
+  .boxes button { flex: none; border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 7px 12px; font-size: 14px; font-weight: 600; white-space: nowrap; }
+  .boxes button.done { color: var(--ok); border-color: var(--ok); }
+  .boxes button.sel { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  .warn { background: #fff4ce; color: #5c4400; font-size: 13px; padding: 8px 14px; }
+  main { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  .view { display: none; padding: 10px 10px 24px; }
+  .view.on { display: block; }
+
+  /* 세기 */
+  .row {
+    display: flex; align-items: center; gap: 10px; background: var(--card);
+    border: 2px solid transparent; border-radius: 12px; padding: 10px 12px; margin-bottom: 6px;
+  }
+  .row.cur { border-color: var(--accent); }
+  .row .nm { flex: 1; min-width: 0; font-size: 16px; line-height: 1.25; word-break: keep-all; overflow-wrap: anywhere; }
+  .row .base { font-size: 12px; color: var(--sub); margin-top: 2px; }
+  .row .val { min-width: 54px; text-align: right; font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .row .val.empty { color: var(--line); }
+  .row .expr { font-size: 12px; color: var(--sub); text-align: right; font-variant-numeric: tabular-nums; }
+  .grp { display: flex; justify-content: space-between; font-size: 13px; font-weight: 700; color: var(--sub); padding: 10px 6px 5px; }
+  .chip { min-width: 44px; text-align: center; font-size: 13px; font-weight: 700; border-radius: 999px; padding: 4px 8px; font-variant-numeric: tabular-nums; }
+  .chip.minus { color: var(--minus); border: 1.5px solid var(--minus); }
+  .chip.plus { color: var(--plus); border: 1.5px solid var(--plus); }
+  .chip.ok { color: var(--ok); }
+  .chip.none { visibility: hidden; }
+  .pad {
+    flex: none; display: none; grid-template-columns: repeat(4, 1fr); gap: 6px;
+    padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); background: var(--key-alt); border-top: 1px solid var(--line);
+  }
+  .pad.on { display: grid; }
+  .pad button {
+    height: 54px; border: 0; border-radius: 10px; background: var(--key); font-size: 22px; font-weight: 600;
+    box-shadow: 0 1px 0 rgba(0,0,0,.12);
+  }
+  .pad button:active { filter: brightness(.9); }
+  .pad .op { color: var(--accent); }
+  .pad .nav { font-size: 15px; }
+  .pad .same { font-size: 15px; color: var(--ok); }
+  .pad .next { background: var(--accent); color: var(--accent-ink); font-size: 16px; }
+
+  /* 결과 · 목록 */
+  .card { background: var(--card); border-radius: 12px; padding: 14px; margin-bottom: 10px; }
+  .card h2 { font-size: 15px; margin: 0 0 8px; }
+  .stats { display: flex; gap: 8px; }
+  .stats div { flex: 1; text-align: center; }
+  .stats b { display: block; font-size: 24px; font-variant-numeric: tabular-nums; }
+  .stats span { font-size: 12px; color: var(--sub); }
+  .diffline { display: flex; justify-content: space-between; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
+  .diffline:last-child { border-bottom: 0; }
+  .diffline .d { font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .minus-t { color: var(--minus); } .plus-t { color: var(--plus); } .sub { color: var(--sub); font-size: 13px; }
+  textarea, input[type=text], input[type=number], input[type=search] {
+    font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px;
+  }
+  textarea { width: 100%; min-height: 150px; font-size: 14px; line-height: 1.45; }
+  .btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .btn { flex: 1 1 auto; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); font-size: 15px; font-weight: 600; }
+  .btn.pri { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  .btn.danger { color: var(--minus); }
+  .erow { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+  .erow input[type=text] { flex: 1; min-width: 0; }
+  .erow input[type=number] { width: 66px; text-align: right; }
+  .erow button { width: 38px; height: 40px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); font-size: 15px; flex: none; }
+  .toast {
+    position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); background: #16181d; color: #fff;
+    padding: 10px 16px; border-radius: 999px; font-size: 14px; opacity: 0; pointer-events: none; transition: opacity .2s; white-space: nowrap;
+  }
+  .toast.on { opacity: .95; }
+  details summary { cursor: pointer; font-weight: 600; font-size: 15px; }
+  .hist { padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+  .hist button { border: 1px solid var(--line); background: var(--card); border-radius: 8px; padding: 6px 10px; font-size: 13px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="tabs">
+    <button data-tab="count" class="on">세기</button>
+    <button data-tab="result">결과</button>
+    <button data-tab="list">목록</button>
+  </div>
+  <div class="bar"><span id="prog">0 / 0</span><div class="track"><div class="fill" id="fill"></div></div><span id="mis"></span></div>
+  <div class="find on" id="find">
+    <input type="search" id="q" placeholder="이름·초성(ㅂㄴㄴ)·바코드 끝자리" enterkeyhint="done" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="품목 찾기">
+    <button id="onlyLeft" aria-pressed="false">남은 것만</button>
+  </div>
+  <div class="boxes" id="boxes" aria-label="박스로 이동"></div>
+  <div class="warn" id="warnStore" hidden>이 화면에서는 저장이 되지 않습니다. 창을 닫으면 입력이 사라지니, 끝나면 결과를 바로 복사해 두세요.</div>
+  <div class="warn" id="warnSample" hidden>지금은 예시 목록입니다. ‘목록’ 탭에서 집계표 품목으로 바꾸세요.</div>
+</header>
+
+<noscript><div class="warn">이 화면은 미리보기라서 버튼이 동작하지 않습니다. 파일을 Safari나 Chrome 같은 브라우저에서 열어 주세요.</div></noscript>
+
+<main id="main">
+  <section class="view on" id="v-count"><div id="rows"></div><button class="btn" id="addExtra" style="width:100%;margin-top:4px">＋ 집계표에 없는 물건 추가</button></section>
+
+  <section class="view" id="v-result">
+    <div class="card">
+      <div class="stats">
+        <div><b id="sAll">0</b><span>전체 품목</span></div>
+        <div><b id="sDone">0</b><span>확인한 품목</span></div>
+        <div><b id="sMis">0</b><span>차이 나는 품목</span></div>
+      </div>
+    </div>
+    <div class="card"><h2>차이 나는 품목</h2><div id="diffs"></div></div>
+    <div class="card">
+      <h2>옮겨 적을 내용</h2>
+      <textarea id="out" readonly></textarea>
+      <div class="btns">
+        <button class="btn pri" id="copyDiff">차이만 복사</button>
+        <button class="btn" id="copyAll">전체 복사</button>
+        <button class="btn" id="share" hidden>보내기</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>마무리</h2>
+      <div class="sub">‘검수 끝내기’는 이번 결과를 지난 기록에 남기고 입력을 비웁니다. 다음 집계표는 ‘목록’ 탭에서 새로 넣으세요.</div>
+      <div class="btns">
+        <button class="btn" id="commit">검수 끝내기</button>
+        <button class="btn danger" id="clear">입력만 지우기</button>
+      </div>
+    </div>
+    <div class="card">
+      <details><summary>지난 기록</summary><div id="hist"></div></details>
+    </div>
+  </section>
+
+  <section class="view" id="v-list">
+    <div class="card">
+      <h2>한꺼번에 넣기</h2>
+      <div class="sub">한 줄에 품목 하나: <b>상품명, 출고수량, 상품코드</b> (코드는 없어도 됩니다). 박스는 <b># 0239</b>처럼 <b>#</b>으로 시작하는 줄로 묶습니다.</div>
+      <textarea id="bulk" style="margin-top:8px" spellcheck="false"></textarea>
+      <div class="sub" id="bulkSum" style="margin-top:6px"></div>
+      <div class="btns">
+        <button class="btn pri" id="bulkApply">이 내용으로 목록 바꾸기</button>
+        <button class="btn" id="bulkFile">파일에서 불러오기</button>
+        <button class="btn" id="bulkCopy">목록 복사</button>
+        <input type="file" id="bulkPick" accept=".txt,text/plain" hidden>
+      </div>
+    </div>
+    <div class="card">
+      <h2>하나씩 고치기 <span class="sub">(이름 · 집계표 수량 · 순서)</span></h2>
+      <div id="edit"></div>
+      <div class="btns"><button class="btn" id="add">품목 추가</button></div>
+    </div>
+  </section>
+</main>
+
+<div class="pad on" id="pad">
+  <button data-k="7">7</button><button data-k="8">8</button><button data-k="9">9</button><button data-k="back" aria-label="지우기">⌫</button>
+  <button data-k="4">4</button><button data-k="5">5</button><button data-k="6">6</button><button data-k="+" class="op">+</button>
+  <button data-k="1">1</button><button data-k="2">2</button><button data-k="3">3</button><button data-k="×" class="op">×</button>
+  <button data-k="prev" class="nav">이전</button><button data-k="0">0</button><button data-k="same" class="same">수량 맞음</button><button data-k="next" class="next">다음</button>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+'use strict';
+var KEY = 'cvs-stock-v1';
+var SAMPLE = [['예시 상품 A', 12], ['예시 상품 B', 8], ['예시 상품 C', 20], ['예시 상품 D', 5], ['예시 상품 E', null]];
+
+/* ---------- 계산 (화면과 무관) ---------- */
+// "10×3+4" → 34. 끝에 걸린 연산자는 무시. 비어 있으면 null.
+function evalExpr(s) {
+  if (!s) return null;
+  s = String(s).replace(/[+×]+$/, '');
+  if (!s) return null;
+  var sum = 0, terms = s.split('+');
+  for (var i = 0; i < terms.length; i++) {
+    if (terms[i] === '') return null;
+    var prod = 1, fs = terms[i].split('×');
+    for (var j = 0; j < fs.length; j++) {
+      if (!/^\d+$/.test(fs[j])) return null;
+      prod *= parseInt(fs[j], 10);
+    }
+    sum += prod;
+  }
+  return sum;
+}
+function pressKey(expr, k) {
+  expr = expr || '';
+  if (k === 'back') return expr.slice(0, -1);
+  if (k === '+' || k === '×') {
+    if (!expr) return expr;
+    if (/[+×]$/.test(expr)) return expr.slice(0, -1) + k;
+    return expr + k;
+  }
+  if (/^\d$/.test(k)) {
+    if (expr.length >= 24) return expr;
+    var m = expr.match(/(\d+)$/);
+    if (m && m[1] === '0') return expr.slice(0, -1) + k;   // 0 뒤 숫자는 0을 바꿈
+    if (m && m[1].length >= 5) return expr;                 // 한 숫자는 다섯 자리까지
+    return expr + k;
+  }
+  return expr;
+}
+// 붙여 넣은 글 → 품목 목록.  "# 박스이름" 줄은 묶음 제목,  "상품명, 수량, 상품코드" 줄은 품목 (수량·코드는 없어도 됨)
+function parseBulk(text) {
+  var out = [], box = '';
+  String(text).split(/\r?\n/).forEach(function (line) {
+    line = line.trim();
+    if (!line) return;
+    if (line[0] === '#') { box = line.replace(/^#+\s*/, '').trim(); return; }
+    var parts = line.split(/[\t,，]/).map(function (x) { return x.trim(); });
+    var isQty = function (x) { return /^\d+\s*(?:개|EA|ea)?$/.test(x); };
+    var code = '', base = null, n = parts.length;
+    if (n >= 3 && /^\d{8,14}$/.test(parts[n - 1]) && isQty(parts[n - 2])) code = parts.pop();
+    if (parts.length >= 2 && isQty(parts[parts.length - 1])) base = parseInt(parts.pop(), 10);
+    var name = parts.join(', ').replace(/[,\s]+$/, '').trim();
+    if (name) out.push({ name: name, base: base, code: code, box: box });
+  });
+  return out;
+}
+function toBulk(items) {
+  var out = [], cur = '';
+  items.forEach(function (it) {
+    var b = it.box || '';
+    if (b !== cur) { cur = b; out.push(b ? '# ' + b : '#'); }
+    out.push(it.name + (it.base == null ? '' : ', ' + it.base + (it.code ? ', ' + it.code : '')));
+  });
+  return out.join('\n');
+}
+function rowsOf(state) {
+  return state.items.map(function (it) {
+    var c = evalExpr(state.counts[it.id]);
+    return { id: it.id, name: it.name, base: it.base, code: it.code || '', box: it.box || '', count: c, diff: (c == null || it.base == null) ? null : c - it.base };
+  });
+}
+// 찾기: 이름 일부, 또는 초성(ㅂㄴㄴ → 바나나)
+var CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
+function chosung(s) {
+  var o = '';
+  for (var i = 0; i < s.length; i++) {
+    var c = s.charCodeAt(i) - 0xAC00;
+    o += (c >= 0 && c < 11172) ? CHO[Math.floor(c / 588)] : s[i];
+  }
+  return o;
+}
+function norm(s) { return String(s).toLowerCase().replace(/\s+/g, ''); }
+function matches(name, q, code) {
+  q = norm(q || '');
+  if (!q) return true;
+  var n = norm(name);
+  if (n.indexOf(q) >= 0) return true;
+  if (code && /^\d{3,}$/.test(q) && String(code).indexOf(q) >= 0) return true;   // 바코드 숫자 일부
+  return /[ㄱ-ㅎ]/.test(q) && chosung(n).indexOf(chosung(q)) >= 0;
+}
+function sign(n) { return n > 0 ? '+' + n : String(n); }
+function diffWord(n) { return n < 0 ? (-n) + '개 부족' : n + '개 더 옴'; }
+// 집계표와 다르거나, 집계표에 없는데 들어온 품목
+function isOff(r) { return (r.diff != null && r.diff !== 0) || (r.base == null && r.count > 0); }
+function stamp(t) {
+  var d = new Date(t), p = function (n) { return (n < 10 ? '0' : '') + n; };
+  return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+}
+function makeText(rows, onlyDiff, t) {
+  var done = rows.filter(function (r) { return r.count != null; });
+  var off = rows.filter(isOff);
+  var left = rows.length - done.length;
+  var lines = ['검수 ' + stamp(t) + ' · ' + done.length + '/' + rows.length + '개 품목 확인 · 차이 ' + off.length + '건'];
+  if (onlyDiff) {
+    if (!off.length) lines.push(left ? '확인한 품목은 모두 집계표와 같음' : '모두 집계표와 같음');
+    off.forEach(function (r) {
+      var nm = (r.box && r.base != null ? '[' + r.box + '] ' : '') + r.name;
+      lines.push(r.base == null ? nm + '  집계표에 없음 → 실제 ' + r.count
+        : nm + '  집계표 ' + r.base + ' → 실제 ' + r.count + ' (' + diffWord(r.diff) + ')');
+    });
+    if (left) lines.push('아직 확인 안 한 품목 ' + left + '개');
+  } else {
+    rows.forEach(function (r) {
+      var s = r.name + '  ' + (r.count == null ? '확인 안 함' : r.count);
+      if (r.diff) s += '  (집계표 ' + r.base + ', ' + diffWord(r.diff) + ')';
+      else if (isOff(r)) s += '  (집계표에 없음)';
+      lines.push(s);
+    });
+  }
+  return lines.join('\n');
+}
+function newId() { return 'i' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+function freshState() {
+  return {
+    items: SAMPLE.map(function (s, i) { return { id: 's' + i, name: s[0], base: s[1] }; }),
+    counts: {}, cur: 0, sample: true, history: []
+  };
+}
+// 결과를 기록에 남기고 입력을 비움 (집계표 수량은 그대로)
+function commit(state, t) {
+  state.history.unshift({ t: t, text: makeText(rowsOf(state), false, t) });
+  state.history = state.history.slice(0, 20);
+  state.counts = {}; state.cur = 0;
+  return state;
+}
+function applyBulk(state, text) {
+  var parsed = parseBulk(text), byName = {};
+  state.items.forEach(function (it) { if (!(it.name in byName)) byName[it.name] = it; });
+  var counts = {};
+  state.items = parsed.map(function (p) {
+    var old = byName[p.name], id;
+    if (old) { id = old.id; delete byName[p.name]; if (state.counts[id]) counts[id] = state.counts[id]; }
+    else id = newId();
+    return { id: id, name: p.name, base: p.base, code: p.code, box: p.box };
+  });
+  state.counts = counts; state.cur = 0; state.sample = false;
+  return state;
+}
+
+/* ---------- 화면 ---------- */
+if (typeof document !== 'undefined') (function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var S, canStore = true, tab = 'count', toastT;
+  var query = '', onlyLeft = false;
+  var fresh = true;   // 막 옮겨 온 칸: 첫 숫자는 이어 쓰지 않고 새로 씀
+
+  function load() {
+    try {
+      localStorage.setItem(KEY + '-t', '1'); localStorage.removeItem(KEY + '-t');
+      var raw = localStorage.getItem(KEY);
+      S = raw ? JSON.parse(raw) : freshState();
+    } catch (e) { canStore = false; S = freshState(); }
+    if (!S || !Array.isArray(S.items)) S = freshState();
+    S.counts = S.counts || {}; S.history = S.history || []; S.cur = S.cur || 0;
+  }
+  function save() {
+    if (!canStore) return;
+    try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { canStore = false; $('warnStore').hidden = false; }
+  }
+  function toast(msg) {
+    var t = $('toast'); t.textContent = msg; t.classList.add('on');
+    clearTimeout(toastT); toastT = setTimeout(function () { t.classList.remove('on'); }, 1600);
+  }
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+
+  function renderHead() {
+    var rows = rowsOf(S), done = 0, mis = 0;
+    rows.forEach(function (r) { if (r.count != null) done++; if (isOff(r)) mis++; });
+    $('prog').textContent = done + ' / ' + rows.length;
+    $('fill').style.width = (rows.length ? done / rows.length * 100 : 0) + '%';
+    $('mis').textContent = mis ? '차이 ' + mis + '건' : '';
+    $('warnStore').hidden = canStore;
+    $('warnSample').hidden = !S.sample;
+  }
+  // 박스 바로가기: 누르면 그 박스의 아직 안 한 첫 품목으로 감
+  var boxSig = null;
+  function renderBoxes() {
+    var rows = rowsOf(S), names = [], stat = {};
+    rows.forEach(function (r) {
+      if (!stat[r.box]) { stat[r.box] = [0, 0]; names.push(r.box); }
+      stat[r.box][1]++; if (r.count != null) stat[r.box][0]++;
+    });
+    var bar = $('boxes'), show = names.length > 1 && tab === 'count';
+    bar.classList.toggle('on', show);
+    if (!show) return;
+    var sig = names.join('\n');
+    if (sig !== boxSig) {
+      boxSig = sig; bar.textContent = '';
+      names.forEach(function (n) { var b = el('button', null, n || '기타'); b.dataset.box = n; bar.appendChild(b); });
+    }
+    var curBox = rows[S.cur] ? rows[S.cur].box : null;
+    Array.prototype.forEach.call(bar.children, function (b) {
+      var st = stat[b.dataset.box];
+      b.classList.toggle('done', st[0] === st[1]);
+      b.classList.toggle('sel', b.dataset.box === curBox);
+    });
+  }
+  function jumpBox(name) {
+    var rows = rowsOf(S), first = -1, left = -1;
+    rows.forEach(function (r, i) { if (r.box !== name) return; if (first < 0) first = i; if (left < 0 && r.count == null) left = i; });
+    if (first < 0) return;
+    query = ''; $('q').value = ''; $('q').blur();
+    S.cur = left >= 0 ? left : first; fresh = true; save(); renderCount(false);
+    var heads = $('rows').querySelectorAll('.grp'), target = $('rows').querySelector('.cur');
+    Array.prototype.forEach.call(heads, function (h) { if (h.dataset.box === name) target = h; });
+    if (left !== first && $('rows').querySelector('.cur')) target = $('rows').querySelector('.cur');
+    if (target && target.scrollIntoView) target.scrollIntoView({ block: left === first ? 'start' : 'center' });
+    if (left < 0) toast('이 박스는 모두 확인했습니다');
+  }
+  // 지금 화면에 보일 줄 번호 (찾기 · 남은 것만)
+  function visible() {
+    var out = [];
+    rowsOf(S).forEach(function (r, i) {
+      if (!matches(r.name, query, r.code)) return;
+      if (onlyLeft && r.count != null && i !== S.cur) return;
+      out.push(i);
+    });
+    return out;
+  }
+  function renderCount(scroll) {
+    var box = $('rows'), rows = rowsOf(S), vis = visible();
+    box.textContent = '';
+    if (!rows.length) box.appendChild(el('div', 'card sub', '품목이 없습니다. ‘목록’ 탭에서 넣어 주세요.'));
+    else if (!vis.length) box.appendChild(el('div', 'card sub', query ? '‘' + query.trim() + '’에 맞는 품목이 없습니다. 집계표에 없는 물건이면 아래 버튼으로 추가하세요.' : '남은 품목이 없습니다.'));
+    var lastBox = '', tally = {};
+    rows.forEach(function (r) { var t = tally[r.box] || (tally[r.box] = [0, 0]); t[1]++; if (r.count != null) t[0]++; });
+    rows.forEach(function (r, i) {
+      if (vis.indexOf(i) < 0) return;
+      if (r.box !== lastBox) {
+        lastBox = r.box;
+        var g = el('div', 'grp'); g.dataset.box = r.box; g.appendChild(el('span', null, r.box || '기타'));
+        g.appendChild(el('span', null, tally[r.box][0] + ' / ' + tally[r.box][1])); box.appendChild(g);
+      }
+      var row = el('div', 'row' + (i === S.cur ? ' cur' : ''));
+      row.dataset.i = i;
+      var left = el('div', 'nm'); left.appendChild(el('div', null, r.name));
+      left.appendChild(el('div', 'base', (r.base == null ? '집계표에 없음' : '집계표 ' + r.base) + (r.code ? ' · …' + r.code.slice(-4) : '')));
+      var mid = el('div');
+      var expr = S.counts[r.id] || '';
+      mid.appendChild(el('div', 'val' + (r.count == null ? ' empty' : ''), r.count == null ? (expr || '–') : String(r.count)));
+      if (/[+×]/.test(expr)) mid.appendChild(el('div', 'expr', expr));
+      var extra = r.base == null && r.count > 0;
+      var chip = el('div', 'chip ' + (extra ? 'plus' : r.diff == null ? 'none' : r.diff < 0 ? 'minus' : r.diff > 0 ? 'plus' : 'ok'),
+        extra ? sign(r.count) : r.diff == null ? '0' : r.diff === 0 ? '✓' : sign(r.diff));
+      row.appendChild(left); row.appendChild(mid); row.appendChild(chip);
+      box.appendChild(row);
+    });
+    renderBoxes();
+    if (scroll) {
+      var cur = box.querySelector('.cur');
+      if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: 'center' });
+    }
+  }
+  function renderResult() {
+    var rows = rowsOf(S), now = Date.now();
+    var done = rows.filter(function (r) { return r.count != null; }).length;
+    var mis = rows.filter(isOff);
+    $('sAll').textContent = rows.length; $('sDone').textContent = done; $('sMis').textContent = mis.length;
+    var d = $('diffs'); d.textContent = '';
+    if (!mis.length) d.appendChild(el('div', 'sub', done ? '차이 나는 품목이 없습니다.' : '아직 확인한 품목이 없습니다.'));
+    mis.forEach(function (r) {
+      var line = el('div', 'diffline');
+      line.appendChild(el('span', null, r.name));
+      var right = el('span', 'd ' + (r.diff < 0 ? 'minus-t' : 'plus-t'),
+        r.base == null ? '집계표에 없음 → ' + r.count : r.base + ' → ' + r.count + ' (' + diffWord(r.diff) + ')');
+      line.appendChild(right); d.appendChild(line);
+    });
+    $('out').value = makeText(rows, true, now);
+    var h = $('hist'); h.textContent = '';
+    if (!S.history.length) h.appendChild(el('div', 'sub', '아직 기록이 없습니다.'));
+    S.history.forEach(function (it) {
+      var line = el('div', 'hist');
+      line.appendChild(el('span', null, it.text.split('\n')[0]));
+      var b = el('button', null, '복사'); b.onclick = function () { copy(it.text); };
+      line.appendChild(b); h.appendChild(line);
+    });
+  }
+  // 집계표의 상품수·합계와 견줘 볼 수 있게
+  function bulkSum() {
+    var p = parseBulk($('bulk').value), sum = 0, noQty = 0;
+    p.forEach(function (x) { if (x.base == null) noQty++; else sum += x.base; });
+    $('bulkSum').textContent = p.length ? '품목 ' + p.length + '개 · 수량 합계 ' + sum + '개' + (noQty ? ' · 수량 없는 줄 ' + noQty + '개' : '') + ' — 집계표의 상품수·합계와 같은지 확인하세요.' : '';
+  }
+  function renderList() {
+    $('bulk').value = toBulk(S.items); bulkSum();
+    var box = $('edit'); box.textContent = '';
+    S.items.forEach(function (it, i) {
+      var r = el('div', 'erow');
+      var n = el('input'); n.type = 'text'; n.value = it.name; n.setAttribute('aria-label', '품목 이름');
+      n.onchange = function () { it.name = n.value.trim() || it.name; S.sample = false; save(); renderList(); renderHead(); };
+      var b = el('input'); b.type = 'number'; b.inputMode = 'numeric'; b.min = 0; b.placeholder = '수량'; b.value = it.base == null ? '' : it.base;
+      b.setAttribute('aria-label', '집계표 수량');
+      b.onchange = function () { var v = parseInt(b.value, 10); it.base = isNaN(v) || v < 0 ? null : v; S.sample = false; save(); renderList(); renderHead(); };
+      var up = el('button', null, '▲'), dn = el('button', null, '▼'), rm = el('button', null, '✕');
+      up.setAttribute('aria-label', '위로'); dn.setAttribute('aria-label', '아래로'); rm.setAttribute('aria-label', '삭제');
+      up.onclick = function () { move(i, -1); }; dn.onclick = function () { move(i, 1); };
+      rm.onclick = function () {
+        if (!confirm('‘' + it.name + '’을(를) 목록에서 뺄까요?')) return;
+        S.items.splice(i, 1); delete S.counts[it.id]; S.cur = 0; S.sample = false; save(); renderList(); renderHead();
+      };
+      r.appendChild(n); r.appendChild(b); r.appendChild(up); r.appendChild(dn); r.appendChild(rm);
+      box.appendChild(r);
+    });
+  }
+  function move(i, d) {
+    var j = i + d;
+    if (j < 0 || j >= S.items.length) return;
+    var t = S.items[i]; S.items[i] = S.items[j]; S.items[j] = t;
+    S.cur = 0; S.sample = false; save(); renderList();
+  }
+  function show(name) {
+    tab = name;
+    Array.prototype.forEach.call(document.querySelectorAll('.tabs button'), function (b) { b.classList.toggle('on', b.dataset.tab === name); });
+    Array.prototype.forEach.call(document.querySelectorAll('.view'), function (v) { v.classList.toggle('on', v.id === 'v-' + name); });
+    $('pad').classList.toggle('on', name === 'count');
+    $('find').classList.toggle('on', name === 'count');
+    if (name !== 'count') $('boxes').classList.remove('on');
+    renderHead();
+    if (name === 'count') { fresh = true; renderCount(true); }
+    if (name === 'result') renderResult();
+    if (name === 'list') renderList();
+    $('main').scrollTop = name === 'count' ? $('main').scrollTop : 0;
+  }
+  function go(d) {
+    if (d > 0 && query) {            // 찾아서 넣은 뒤에는 다시 찾기로
+      query = ''; $('q').value = ''; fresh = true; save(); renderCount(true); $('q').focus();
+      return;
+    }
+    var vis = visible(), pos = vis.indexOf(S.cur), n = pos < 0 ? vis[0] : vis[pos + d];
+    if (n === undefined) { if (d > 0) { save(); show('result'); } return; }
+    S.cur = n; fresh = true; save(); renderCount(true);
+  }
+  function key(k) {
+    var it = S.items[S.cur];
+    if (!it) return;
+    if (k === 'next') return go(1);
+    if (k === 'prev') return go(-1);
+    if (k === 'same') {
+      if (it.base == null) { toast('집계표에 없는 품목입니다. 수량을 눌러 주세요'); return; }
+      S.counts[it.id] = String(it.base); renderHead(); return go(1);
+    }
+    var v = pressKey(fresh && /^\d$/.test(k) ? '' : S.counts[it.id], k);
+    fresh = false;
+    if (v) S.counts[it.id] = v; else delete S.counts[it.id];
+    save(); renderHead(); renderCount(false);
+  }
+  function copy(text) {
+    var done = function () { toast('복사했습니다'); };
+    var fallback = function () {
+      var ta = document.createElement('textarea');
+      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      var ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
+      document.body.removeChild(ta);
+      if (ok) done(); else toast('복사가 막혀 있습니다. 글을 길게 눌러 직접 복사하세요');
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, fallback);
+    else fallback();
+  }
+
+  load();
+  $('pad').addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (b) key(b.dataset.k);
+  });
+  $('rows').addEventListener('click', function (e) {
+    var r = e.target.closest('.row'); if (!r) return;
+    var i = parseInt(r.dataset.i, 10);
+    if (i !== S.cur) fresh = true;
+    S.cur = i; save(); $('q').blur(); renderCount(false);
+  });
+  document.querySelector('.tabs').addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (b) show(b.dataset.tab);
+  });
+  document.addEventListener('keydown', function (e) {
+    if (tab !== 'count' || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (/^(INPUT|TEXTAREA)$/.test(e.target.tagName || '')) return;
+    var k = e.key, map = { Enter: 'next', ArrowDown: 'next', ArrowUp: 'prev', Backspace: 'back', '*': '×', 'x': '×', '+': '+', '=': 'same' };
+    if (/^\d$/.test(k)) key(k); else if (map[k]) key(map[k]); else return;
+    e.preventDefault();
+  });
+  $('copyDiff').onclick = function () { var t = makeText(rowsOf(S), true, Date.now()); $('out').value = t; copy(t); };
+  $('copyAll').onclick = function () { var t = makeText(rowsOf(S), false, Date.now()); $('out').value = t; copy(t); };
+  if (navigator.share) {
+    $('share').hidden = false;
+    $('share').onclick = function () { navigator.share({ text: $('out').value }).catch(function () {}); };
+  }
+  $('commit').onclick = function () {
+    var rows = rowsOf(S), done = rows.filter(function (r) { return r.count != null; }).length;
+    if (!done) { toast('확인한 품목이 없습니다'); return; }
+    var left = rows.length - done;
+    if (!confirm('이번 검수를 기록에 남기고 입력을 비울까요?' + (left ? '\n아직 확인 안 한 품목이 ' + left + '개 있습니다.' : ''))) return;
+    commit(S, Date.now()); save(); show('count'); toast('기록에 남겼습니다');
+  };
+  $('clear').onclick = function () {
+    if (!Object.keys(S.counts).length) { toast('지울 입력이 없습니다'); return; }
+    if (!confirm('이번에 입력한 수량을 모두 지울까요? 집계표 목록은 그대로입니다.')) return;
+    S.counts = {}; S.cur = 0; save(); show('count');
+  };
+  $('bulkApply').onclick = function () {
+    var parsed = parseBulk($('bulk').value);
+    if (!parsed.length) { toast('품목이 한 줄도 없습니다'); return; }
+    if (!confirm('목록을 ' + parsed.length + '개 품목으로 바꿀까요? 이름이 같은 품목의 입력은 남습니다.')) return;
+    applyBulk(S, $('bulk').value); save(); renderList(); renderHead(); toast(parsed.length + '개 품목을 넣었습니다');
+  };
+  $('bulkCopy').onclick = function () { copy($('bulk').value); };
+  $('bulk').addEventListener('input', bulkSum);
+  $('boxes').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) jumpBox(b.dataset.box); });
+  $('bulkFile').onclick = function () { $('bulkPick').click(); };
+  $('bulkPick').onchange = function () {
+    var f = $('bulkPick').files[0];
+    if (!f) return;
+    var rd = new FileReader();
+    rd.onload = function () {
+      $('bulk').value = String(rd.result).replace(/^\uFEFF/, '');
+      $('bulkPick').value = ''; bulkSum();
+      toast(parseBulk($('bulk').value).length + '개 품목을 읽었습니다. ‘목록 바꾸기’를 누르세요');
+    };
+    rd.onerror = function () { toast('파일을 읽지 못했습니다'); };
+    rd.readAsText(f);
+  };
+  $('add').onclick = function () {
+    var lastIt = S.items[S.items.length - 1];
+    S.items.push({ id: newId(), name: '새 품목', base: null, code: '', box: lastIt ? lastIt.box || '' : '' }); S.sample = false; save(); renderList(); renderHead();
+    var ins = $('edit').querySelectorAll('input[type=text]'); var last = ins[ins.length - 1];
+    if (last) { last.focus(); last.select(); }
+  };
+  $('addExtra').onclick = function () {
+    var name = (prompt('집계표에 없는데 들어온 물건 이름', query.trim()) || '').trim();
+    if (!name) return;
+    S.items.push({ id: newId(), name: name, base: null, code: '', box: S.items.some(function (x) { return x.box; }) ? '집계표에 없는 물건' : '' });
+    query = ''; $('q').value = ''; $('q').blur();
+    S.cur = S.items.length - 1; fresh = true; save(); renderHead(); renderCount(true);
+  };
+  $('q').addEventListener('input', function () {
+    query = $('q').value;
+    var vis = visible();
+    if (query.trim() && vis.length && vis[0] !== S.cur) { S.cur = vis[0]; fresh = true; }
+    renderCount(false); $('main').scrollTop = 0;
+  });
+  $('q').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); $('q').blur(); } });
+  $('onlyLeft').onclick = function () {
+    onlyLeft = !onlyLeft;
+    $('onlyLeft').classList.toggle('on', onlyLeft); $('onlyLeft').setAttribute('aria-pressed', String(onlyLeft));
+    if (onlyLeft) {
+      var rows = rowsOf(S), first = -1;
+      rows.forEach(function (r, i) { if (first < 0 && r.count == null && matches(r.name, query, r.code)) first = i; });
+      if (first >= 0 && rows[S.cur] && rows[S.cur].count != null) { S.cur = first; fresh = true; }
+    }
+    renderCount(true);
+  };
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    navigator.serviceWorker.register('sw.js').catch(function () {});
+  }
+  if (S.cur >= S.items.length) S.cur = 0;
+  show('count');
+  window.__stock = { state: function () { return S; } };
+})();
+
+if (typeof module !== 'undefined') module.exports = { matches: matches, chosung: chosung, isOff: isOff, evalExpr: evalExpr, pressKey: pressKey, parseBulk: parseBulk, toBulk: toBulk, rowsOf: rowsOf, makeText: makeText, freshState: freshState, commit: commit, applyBulk: applyBulk };
+</script>
+</body>
+</html>
